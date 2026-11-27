@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2874f0">
+<title>Grocery Store</title>
+<style>
+:root{--bg:#f1f3f6;--card:#fff;--text:#1c2430;--mute:#69737f;--line:#e2e6ea;--accent:#2874f0;--on:#fff;--buy:#fb641b;--bad:#c4382f;padding-top:env(safe-area-inset-top,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--card:#1a2028;--text:#e8edf2;--mute:#97a2ae;--line:#2a323c;--accent:#5b97ff;--on:#08111f;--buy:#ff7a3d;--bad:#ef6b61;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:84px}
+header{background:var(--accent);color:var(--on);padding:12px 14px;position:sticky;top:0;z-index:5}
+header h1{margin:0 0 8px;font-size:1.2rem}
+input,textarea{width:100%;font:inherit;padding:11px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+textarea{min-height:70px}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:10px 14px}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
+.chip.on{background:var(--accent);color:var(--on);border-color:var(--accent)}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:0 14px;max-width:760px;margin:0 auto}
+@media(min-width:600px){#grid{grid-template-columns:repeat(3,1fr)}}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.em{font-size:2.6rem;text-align:center}.nm{font-weight:600}.un{color:var(--mute);font-size:.85rem}.pr{font-weight:700}
+button{font:inherit;border:0;border-radius:8px;padding:10px 12px;background:var(--buy);color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}
+.stp{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.stp button{padding:6px 14px;background:var(--accent);color:var(--on)}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line);display:none}
+#bar button{width:100%;padding:14px}
+#panel{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;display:none;padding:calc(14px + env(safe-area-inset-top,0px)) 14px 30px}
+.box{max-width:560px;margin:0 auto}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
+.link{background:none;color:var(--accent);padding:6px 0}
+.empty{text-align:center;color:var(--mute);padding:30px}
+.err{color:var(--bad);margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><input id="q" type="search" placeholder="Search for groceries"></header>
+<div id="chips"></div><div id="grid"></div>
+<div id="bar"><button id="goCart"></button></div>
+<div id="panel"></div>
+<script>
+/* ---- EDIT THESE ---- */
+var STORE={name:"Grocery Store",whatsapp:"919716621090",sheetUrl:"",cur:"₹"};
+var SAMPLE=[
+["Basmati Rice","Staples","5 kg",620,"🍚"],["Wheat Atta","Staples","5 kg",260,"🌾"],["Sugar","Staples","1 kg",48,"🍬"],["Toor Dal","Staples","1 kg",150,"🫘"],["Sunflower Oil","Staples","1 L",140,"🛢️"],["Tea Powder","Staples","500 g",230,"🍵"],
+["Milk","Dairy & Bread","1 L",56,"🥛"],["Eggs","Dairy & Bread","12 pcs",84,"🥚"],["Bread","Dairy & Bread","1 pack",40,"🍞"],["Paneer","Dairy & Bread","200 g",95,"🧀"],
+["Bananas","Fruits & Veg","1 dozen",60,"🍌"],["Apples","Fruits & Veg","1 kg",180,"🍎"],["Onions","Fruits & Veg","1 kg",40,"🧅"],["Potatoes","Fruits & Veg","1 kg",35,"🥔"],["Tomatoes","Fruits & Veg","1 kg",45,"🍅"],
+["Biscuits","Snacks","1 pack",30,"🍪"],["Namkeen","Snacks","200 g",55,"🥨"],["Bath Soap","Household","1 pc",38,"🧼"],["Detergent","Household","1 kg",120,"🧺"]];
+/* -------------------- */
+var products=SAMPLE.map(function(a){return{name:a[0],cat:a[1],unit:a[2],price:a[3],emoji:a[4],stock:null}});
+var KEY="groceryCartV1",cart={},cat="All",q="",form={name:"",phone:"",address:""},last=null;
+try{cart=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
+function $(i){return document.getElementById(i)}
+function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML}
+function m(n){return STORE.cur+(Math.round(n*100)/100).toLocaleString(undefined,{maximumFractionDigits:2})}
+function saveCart(){try{localStorage.setItem(KEY,JSON.stringify(cart))}catch(e){}}
+function find(n){return products.filter(function(p){return p.name===n})[0]}
+function count(){var c=0;for(var k in cart)c+=cart[k];return c}
+function total(){var t=0;for(var k in cart){var p=find(k);if(p)t+=p.price*cart[k]}return t}
+function setQty(n,v){var p=find(n);if(!p)return;var max=p.stock!=null?p.stock:99;v=Math.max(0,Math.min(v,max));if(v)cart[n]=v;else delete cart[n];saveCart();draw()}
+function draw(){
+ var cats=["All"];products.forEach(function(p){if(cats.indexOf(p.cat)<0)cats.push(p.cat)});
+ $("chips").innerHTML=cats.map(function(c){return'<button class="chip'+(c===cat?" on":"")+'" data-cat="'+esc(c)+'">'+esc(c)+"</button>"}).join("");
+ var list=products.filter(function(p){return(cat==="All"||p.cat===cat)&&p.name.toLowerCase().indexOf(q)>-1});
+ $("grid").innerHTML=list.length?list.map(function(p){var n=cart[p.name]||0,out=p.stock!=null&&p.stock<=0;
+  return'<div class="pc"><div class="em">'+p.emoji+'</div><div class="nm">'+esc(p.name)+'</div><div class="un">'+esc(p.unit)+'</div><div class="pr">'+m(p.price)+"</div>"+
+  (out?'<button disabled>Out of stock</button>':n?'<div class="stp"><button data-n="'+esc(p.name)+'" data-d="-1">−</button><b>'+n+'</b><button data-n="'+esc(p.name)+'" data-d="1">+</button></div>':'<button data-n="'+esc(p.name)+'" data-d="1">Add</button>')+"</div>"}).join(""):'<div class="empty" style="grid-column:1/-1">No products found.</div>';
+ var c=count();$("bar").style.display=c?"block":"none";$("goCart").textContent="View cart ("+c+" items) · "+m(total());
+ if($("panel").dataset.v==="cart")drawCart();
+}
+function drawCart(){
+ var h='<div class="box"><button class="link" id="back">← Keep shopping</button><h2>Your cart</h2><div class="card">';
+ if(!count())h+='<div class="empty">Your cart is empty.</div>';
+ for(var k in cart){var p=find(k);if(!p)continue;h+='<div class="row"><div>'+p.emoji+" "+esc(k)+'<div class="un">'+m(p.price)+" × "+cart[k]+'</div></div><div class="stp"><button data-n="'+esc(k)+'" data-d="-1">−</button><b>'+cart[k]+'</b><button data-n="'+esc(k)+'" data-d="1">+</button></div></div>'}
+ h+='<div class="row"><b>Total</b><b>'+m(total())+"</b></div></div>";
+ if(count())h+='<div class="card"><b>Delivery details</b><label>Name</label><input id="fn" value="'+esc(form.name)+'"><label>Phone number</label><input id="fp" type="tel" inputmode="numeric" value="'+esc(form.phone)+'"><label>Address</label><textarea id="fa">'+esc(form.address)+'</textarea><div class="un" style="margin-top:8px">Payment: cash or UPI on delivery.</div><div class="err" id="err"></div><button id="place" style="width:100%;margin-top:12px;padding:14px">Place order</button></div>';
+ $("panel").innerHTML=h+"</div>";
+}
+function openPanel(v){$("panel").dataset.v=v;$("panel").style.display="block";document.body.style.overflow="hidden";v==="cart"?drawCart():0}
+function closePanel(){$("panel").style.display="none";$("panel").dataset.v="";document.body.style.overflow=""}
+function place(){
+ form.name=$("fn").value.trim();form.phone=$("fp").value.replace(/\D/g,"");form.address=$("fa").value.trim();
+ if(!form.name||form.phone.length<10||!form.address){$("err").textContent="Please enter your name, a 10-digit phone number and address.";return}
+ var lines=[],k;for(k in cart){var p=find(k);if(p)lines.push(k+" × "+cart[k]+" = "+m(p.price*cart[k]))}
+ var d=new Date(),pad=function(n){return n<10?"0"+n:""+n},id="ORD"+Date.now().toString().slice(-6),date=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+ var msg="New order "+id+"\nName: "+form.name+"\nPhone: "+form.phone+"\nAddress: "+form.address+"\n\n"+lines.join("\n")+"\n\nTotal: "+m(total());
+ if(STORE.sheetUrl)fetch(STORE.sheetUrl,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({type:"order",date:date,id:id,name:form.name,phone:form.phone,address:form.address,items:lines.join("; "),total:total()})}).catch(function(){});
+ last={id:id,url:"https://wa.me/"+STORE.whatsapp+"?text="+encodeURIComponent(msg)};
+ cart={};saveCart();draw();
+ $("panel").dataset.v="done";
+ $("panel").innerHTML='<div class="box"><div class="card" style="text-align:center"><div style="font-size:3rem">✅</div><h2>Order placed</h2><p>Your order number is <b>'+id+'</b>.<br>We will call you to confirm delivery.</p><a href="'+last.url+'" target="_blank" rel="noopener"><button style="width:100%;padding:14px">Send order on WhatsApp</button></a><button class="link" id="back" style="margin-top:10px">Back to shop</button></div></div>';
+}
+document.addEventListener("click",function(e){
+ var t=e.target.closest("button");if(!t)return;
+ if(t.dataset.cat){cat=t.dataset.cat;draw()}
+ else if(t.dataset.n)setQty(t.dataset.n,(cart[t.dataset.n]||0)+parseInt(t.dataset.d,10));
+ else if(t.id==="goCart")openPanel("cart");
+ else if(t.id==="back")closePanel();
+ else if(t.id==="place")place();
+});
+$("q").oninput=function(){q=this.value.trim().toLowerCase();draw()};
+$("title").textContent=STORE.name;document.title=STORE.name;
+draw();
+/* live products and stock from the Google Sheet */
+if(STORE.sheetUrl)fetch(STORE.sheetUrl).then(function(r){return r.json()}).then(function(rows){
+ if(!rows.length)return;
+ var meta={};SAMPLE.forEach(function(a){meta[a[0].toLowerCase()]=a});
+ products=rows.map(function(r){var a=meta[String(r[0]).toLowerCase()];return{name:String(r[0]),cat:a?a[1]:"Other",unit:a?a[2]:"",price:Number(r[1])||0,emoji:a?a[4]:"🛒",stock:Number(r[2])||0}});
+ draw()}).catch(function(){});
+</script>
+</body>
+</html>
